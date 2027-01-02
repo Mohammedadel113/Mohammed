@@ -1,30 +1,56 @@
 name: Build APK
+
 on:
   push:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: if [ -f vetnutri-project.zip ]; then unzip -o vetnutri-project.zip -x '.github/*'; fi
+        with:
+          fetch-depth: 0
+
+      - name: Prepare project files
+        run: |
+          newest=$(for z in *.zip; do if [ -f "$z" ]; then echo "$(git log -1 --format=%ct -- "$z") $z"; fi; done | sort -rn | head -1 | cut -d' ' -f2-)
+          if [ -n "$newest" ]; then echo "Unpacking $newest"; unzip -o "$newest" -x '.github/*'; fi
+          if [ ! -f package.json ]; then
+            found=$(find . -name package.json -not -path '*/node_modules/*' | head -1)
+            if [ -n "$found" ]; then cp -r "$(dirname "$found")"/. .; fi
+          fi
+          if [ ! -f package.json ]; then
+            echo "::error::package.json not found. Upload vetnutri-project.zip to the repository main page."
+            ls -la
+            exit 1
+          fi
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+
       - run: npm install
       - run: npm run build
       - run: npx cap add android
       - run: node scripts/setup-android.js
       - run: npx cap sync android
-      - run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk VetNutri.apk
+
+      - name: Use a fixed signing key
+        run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk DrSalmaAli.apk
+
       - uses: actions/upload-artifact@v6
         with:
-          name: VetNutri-APK
-          path: VetNutri.apk
+          name: DrSalmaAli-APK
+          path: DrSalmaAli.apk
